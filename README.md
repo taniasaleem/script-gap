@@ -12,7 +12,7 @@ Benchmarks test Urdu in Nastaliq. Most people in Pakistan type Roman Urdu: *"kya
 
 | Stage | State |
 |---|---|
-| Rubric and analysis plan | Written. Frozen together with the finished dataset under the tag `prereg`, before any model call |
+| Rubric and analysis plan | Written. Frozen together with the finished dataset under the tag `prereg`, before any model call. The runner refuses to call a model on items that differ from that tag |
 | Tooling (validate, run, score, agreement, analyze) | Done. `tests/test_pipeline.py` runs all five end to end on synthetic data, with a fake model and a scripted rater |
 | Dataset: 40 tasks × 3 scripts, hand-written | Being written, following [ITEM_WRITING.md](ITEM_WRITING.md). `python -m scriptgap.validate` prints how many of the 120 rows exist |
 | Model run, scoring, agreement check | Not started |
@@ -60,6 +60,7 @@ pip install -r requirements.txt
 python -m pytest -q                         # unit tests, plus the whole pipeline on synthetic data
 
 python -m scriptgap.validate                # check data/items.jsonl and show progress
+git tag prereg && git push origin prereg    # freeze items, rubric and plan (ITEM_WRITING.md §7)
 python -m scriptgap.run --run-id 2026-11-22 --limit 3   # smoke test: 3 items x 3 models
 python -m scriptgap.run --run-id 2026-11-22             # full run; re-run to resume or retry failures
 
@@ -70,6 +71,8 @@ python -m scriptgap.analyze --run-id 2026-11-22                # results/summary
 ```
 
 The runner needs `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`, and Ollama running locally with the open-weight model pulled (`ollama pull gemma4:12b`).
+
+The runner calls no model until `data/items.jsonl` is byte-identical to its version at the `prereg` tag (`--allow-unfrozen` overrides this for testing, and the run records that it was used). Each run writes `results/runs/<run-id>.manifest.json` with the git commit, the sha256 of the items, rubric, analysis plan and config, whether each still matches the tag, and the Python and SDK versions. Every response row stores the exact prompt that was sent. `results/summary.md` opens with a line saying whether the run used the frozen items.
 
 ## Dataset format
 
@@ -91,7 +94,7 @@ One JSON object per line in `data/items.jsonl`. `data/EXAMPLE.jsonl` shows one c
 data/            items.jsonl (the dataset), EXAMPLE.jsonl, TEMPLATE.jsonl
 scriptgap/       validate, run, score, agreement, analyze, providers, stats
 tests/           unit tests and the end-to-end pipeline test
-results/runs/    raw responses, one file per run
+results/runs/    raw responses and a manifest per run
 results/scores/  hand scores, <run>.pass1.jsonl and <run>.pass2.jsonl
 results/         summary.md, agreement.md, charts
 ```

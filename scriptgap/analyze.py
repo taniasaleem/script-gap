@@ -9,6 +9,7 @@ change the analysis after seeing data, say so in the README.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections import defaultdict
 
@@ -80,8 +81,9 @@ def main(argv: list[str] | None = None) -> int:
     dates = sorted(r["timestamp"][:10] for r in runs) or ["?"]
 
     L = [f"# Results, run {args.run_id}", "",
-         f"Calls made {dates[0]} to {dates[-1]}. Scored responses: {len(scores)}.", "",
-         "| Model | Version(s) served |", "|---|---|"]
+         f"Calls made {dates[0]} to {dates[-1]}. Scored responses: {len(scores)}.", ""]
+    L += provenance_lines(args.run_id) + [""]
+    L += ["| Model | Version(s) served |", "|---|---|"]
     L += [f"| {m} | {', '.join(sorted(versions[m]))} |" for m in models]
 
     # Table 1: primary score by model x task type x script
@@ -162,6 +164,30 @@ def main(argv: list[str] | None = None) -> int:
 
     charts(cell, models, switch)
     return 0
+
+
+def provenance_lines(run_id: str) -> list[str]:
+    """One line on whether the run used the pre-registered items, from the
+    manifest that `scriptgap.run` writes."""
+    path = RUNS_DIR / f"{run_id}.manifest.json"
+    if not path.exists():
+        return ["Pre-registration: no run manifest, so not checked."]
+    inv = json.loads(path.read_text(encoding="utf-8"))["invocations"]
+    frozen = all(i["frozen"] for i in inv)
+    tag = inv[0]["prereg_tag"]
+    commits = sorted({(i["git_commit"] or "?")[:12] for i in inv})
+    if frozen:
+        line = (f"Pre-registration: every call used data/items.jsonl exactly as frozen under the "
+                f"`{tag}` tag (commit {inv[0]['prereg_commit'][:12]}).")
+    else:
+        line = (f"Pre-registration: **not frozen**. At least one invocation ran with "
+                f"--allow-unfrozen on items that did not match the `{tag}` tag.")
+    changed = sorted({rel for i in inv for rel, f in i["files"].items()
+                      if f["matches_prereg"] is False and rel != "data/items.jsonl"})
+    if changed:
+        line += (f" Changed since the tag: {', '.join(changed)} "
+                 "(see Deviations in ANALYSIS_PLAN.md).")
+    return [line + f" Code at commit {', '.join(commits)}."]
 
 
 def _style(ax):
