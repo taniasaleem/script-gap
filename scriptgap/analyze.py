@@ -154,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
             both = sum(f and w for f, w in zip(fail, wrong))
             L.append(f"| {m} | {s} | {sum(fail)} | {sum(wrong)} | {both} |")
 
+    L += heuristic_lines(scores)
+
     out = OUT_DIR / "summary.md"
     L += ["", "![Gap by task type](gap_by_task_type.png)", "",
           "![Replies in English](english_switch.png)", ""]
@@ -162,6 +164,30 @@ def main(argv: list[str] | None = None) -> int:
 
     charts(cell, models, switch)
     return 0
+
+
+def heuristic_lines(scores: list[dict]) -> list[str]:
+    """How often the scorer's pre-filled reply-language guess was overridden.
+    RUBRIC.md promises this figure: the guess is a convenience, and the
+    reported reply languages are the rater's, never the heuristic's."""
+    rows = [x for x in scores if x.get("reply_lang_suggested")]
+    if not rows:
+        return []
+    langs = ["english", "nastaliq", "roman_urdu", "mixed", "none"]
+    overridden = [x for x in rows if x["reply_lang_suggested"] != x["reply_lang"]]
+    L = ["", "## 5. Reply-language heuristic", "",
+         f"The scorer pre-fills a guess at the reply language. The rater changed it on "
+         f"{len(overridden)} of {len(rows)} responses ({len(overridden) / len(rows):.0%}). "
+         "Every reply language reported above is the rater's choice.", ""]
+    if overridden:
+        L += ["| Guess (row) vs rater (column) | " + " | ".join(langs) + " |",
+              "|---|" + "---|" * len(langs)]
+        for g in langs:
+            counts = [sum(x["reply_lang_suggested"] == g and x["reply_lang"] == r for x in rows)
+                      for r in langs]
+            if any(counts):
+                L.append(f"| {g} | " + " | ".join(str(c) for c in counts) + " |")
+    return L
 
 
 def _style(ax):

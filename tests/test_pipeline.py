@@ -118,6 +118,8 @@ def test_pipeline_end_to_end(workspace, monkeypatch, capsys):
     # Both comparisons, both models: every group pairs a right answer with a wrong one.
     assert summary.count(f"+100.0 [+100.0, +100.0] (n={n_groups}, ties=0") == 4
     assert "a-1-served" in summary and "b-1-served" in summary
+    # The scripted rater always accepts the suggested reply language.
+    assert f"changed it on 0 of {len(pass1)} responses (0%)" in summary
     assert (workspace / "gap_by_task_type.png").stat().st_size > 0
     assert (workspace / "english_switch.png").stat().st_size > 0
 
@@ -126,3 +128,17 @@ def test_run_refuses_an_empty_dataset(workspace):
     (workspace / "items.jsonl").write_text("", encoding="utf-8")
     assert run.main(["--run-id", "t1"]) == 1
     assert not (workspace / "runs" / "t1.jsonl").exists()
+
+
+def test_heuristic_overrides_are_counted():
+    scores = [
+        {"reply_lang_suggested": "english", "reply_lang": "english"},
+        {"reply_lang_suggested": "english", "reply_lang": "roman_urdu"},
+        {"reply_lang_suggested": "roman_urdu", "reply_lang": "roman_urdu"},
+        {"reply_lang_suggested": "mixed", "reply_lang": "nastaliq"},
+    ]
+    text = "\n".join(analyze.heuristic_lines(scores))
+    assert "changed it on 2 of 4 responses (50%)" in text
+    assert "| english | 1 | 0 | 1 | 0 | 0 |" in text
+    assert "| mixed | 0 | 1 | 0 | 0 | 0 |" in text
+    assert analyze.heuristic_lines([]) == []
