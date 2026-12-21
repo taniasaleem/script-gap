@@ -101,6 +101,16 @@ def main(argv: list[str] | None = None) -> int:
     random.Random(args.seed).shuffle(todo)
     todo = [r for r in todo if response_key(r) not in already]
 
+    missing = sorted({r["item_id"] for r in todo if r["item_id"] not in items})
+    if missing:
+        raise SystemExit(f"{len(missing)} responses have no row in {DATA.name} to score against, "
+                         f"e.g. {missing[0]}")
+    changed = sorted({r["item_id"] for r in todo
+                      if "prompt" in r and r["prompt"] != items[r["item_id"]]["prompt"]})
+    if changed:
+        print(f"warning: {len(changed)} prompts in {DATA.name} differ from what was sent in this "
+              f"run (e.g. {changed[0]}). Each response is shown with the prompt that was sent.\n")
+
     total = len(todo) + len(already)
     print(f"{len(already)} scored, {len(todo)} to go. q quits; progress is saved.\n")
     try:
@@ -109,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
             print("=" * 78)
             print(f"[{i}/{total}]  {item['task_type']}  |  prompt script: {item['script']}")
             print("-" * 78)
-            print("PROMPT:\n" + item["prompt"])
+            # The prompt as sent, from the run file; older runs did not store it.
+            print("PROMPT:\n" + r.get("prompt", item["prompt"]))
             print(f"\nGOLD: {item['gold']}")
             if item.get("gold_notes"):
                 print(f"NOTES: {item['gold_notes']}")
