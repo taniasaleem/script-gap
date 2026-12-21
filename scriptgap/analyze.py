@@ -180,7 +180,7 @@ def heuristic_lines(scores: list[dict]) -> list[str]:
          f"{len(overridden)} of {len(rows)} responses ({len(overridden) / len(rows):.0%}). "
          "Every reply language reported above is the rater's choice.", ""]
     if overridden:
-        L += ["| Guess \\ rater | " + " | ".join(langs) + " |",
+        L += ["| Guess (row) vs rater (column) | " + " | ".join(langs) + " |",
               "|---|" + "---|" * len(langs)]
         for g in langs:
             counts = [sum(x["reply_lang_suggested"] == g and x["reply_lang"] == r for x in rows)
