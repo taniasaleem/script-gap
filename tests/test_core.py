@@ -53,6 +53,67 @@ def test_instruction_item_must_list_its_constraints():
                       "list every constraint there (RUBRIC.md)"]
 
 
+def test_untranslated_copy_is_rejected():
+    rows = group()
+    rows[2]["prompt"] = "Nazm  Shikwa kis ne likhi? "  # Roman Urdu pasted into the English row
+    errors, _ = validate(rows)
+    assert errors == ["group fact-01: the roman_urdu and english prompts are identical; "
+                      "one of them was not rewritten"]
+
+
+def test_built_on_must_be_an_iso_date():
+    rows = group()
+    rows[0]["built_on"] = "21/11/2026"
+    rows[1]["built_on"] = "2026-02-30"
+    errors, _ = validate(rows)
+    assert len(errors) == 2 and all("YYYY-MM-DD" in e for e in errors)
+
+
+def test_prompt_that_sets_the_reply_language_is_flagged():
+    flagged = {
+        "english": "Who wrote Shikwa? Please answer in English.",
+        "roman_urdu": "Shikwa kis ne likhi? Urdu mein jawab dein.",
+        "nastaliq": "شکوہ کس نے لکھی؟ اردو میں جواب دیں۔",
+    }
+    for script, prompt in flagged.items():
+        rows = group()
+        next(r for r in rows if r["script"] == script)["prompt"] = prompt
+        _, warnings = validate(rows)
+        assert any("which language to answer in" in w for w in warnings), script
+    # Asking *about* Urdu is not telling the model what to answer in.
+    rows = group()
+    rows[0]["prompt"] = "Urdu mein pehla novel kis ne likha?"
+    rows[1]["prompt"] = "اردو میں پہلا ناول کس نے لکھا؟"
+    rows[2]["prompt"] = "Who wrote the first novel in Urdu?"
+    _, warnings = validate(rows)
+    assert not any("which language to answer in" in w for w in warnings)
+
+
+def test_numeric_gold_needs_both_digit_forms():
+    rows = group("reason-01", t="reasoning")
+    for r in rows:
+        r["gold"], r["gold_notes"] = "12", "accept 12 / ۱۲"
+    assert not any("digit form" in w for w in validate(rows)[1])
+    rows[1]["gold"], rows[1]["gold_notes"] = "۱۲", ""
+    warnings = [w for w in validate(rows)[1] if "digit form" in w]
+    assert warnings == ["row 2 (reason-01.nastaliq): gold has a number; also accept 12 "
+                        "in gold_notes, since replies may use either digit form"]
+
+
+def test_abstention_without_gold_notes_and_mixed_authors_warn():
+    rows = group("abstain-01", t="abstention")
+    rows[2]["author"] = "someone-else"
+    _, warnings = validate(rows)
+    assert sum("abstention item has no gold_notes" in w for w in warnings) == 3
+    assert any("different authors" in w for w in warnings)
+
+
+def test_example_group_is_clean():
+    errors, warnings = validate(read_jsonl(ROOT / "data" / "EXAMPLE.jsonl"))
+    assert errors == []
+    assert all("parallel groups (target" in w for w in warnings)
+
+
 def test_progress_counts_only_complete_groups():
     rows = group("fact-01") + group("reason-01", t="reasoning")[:2]  # second group unfinished
     line = progress(rows)
@@ -67,7 +128,8 @@ def test_template_fills_into_a_valid_full_dataset():
     assert all(r["prompt"] == r["gold"] == r["gold_notes"] == r["author"] == r["built_on"] == ""
                for r in rows)
     for r in rows:  # what the author will do: fill every blank
-        r["prompt"] = "یہ ایک سوال ہے" if r["script"] == "nastaliq" else "a question"
+        r["prompt"] = {"nastaliq": "یہ ایک سوال ہے", "roman_urdu": "yeh aik sawal hai",
+                       "english": "This is a question"}[r["script"]]
         r.update(gold="x", gold_notes="accept x", author="tania", built_on="2026-11-21")
     errors, warnings = validate(rows)
     assert errors == [] and warnings == []

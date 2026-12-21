@@ -75,7 +75,7 @@ Constraints: (1) exactly 3 numbered points; (2) no opening sentence; (3) each po
 2. Keep each row on one line. If a prompt genuinely needs a line break, type `\n`.
 3. Use single quotes inside values, as `EXAMPLE.jsonl` does. An unescaped double quote ends the value early, and the validator reports the line as invalid JSON.
 4. Nastaliq and English on the same line can look scrambled in an editor. That is only how right-to-left text is displayed; the file is stored correctly. Typing the Nastaliq in a notes app and pasting it in is easier.
-5. Run `python -m scriptgap.validate`, fix every `ERROR`, and check the progress line.
+5. Run `python -m scriptgap.validate`, fix every `ERROR`, and check the progress line. Besides the format, it catches the slips that are easy to miss in a long sitting: a version left as a copy of another (an error), a `built_on` that is not a real `YYYY-MM-DD` date (an error), and, as warnings, a prompt that says which language to answer in, a number in `gold` whose other digit form is not accepted, an abstention row with no `gold_notes`, and a group whose rows name different authors.
 
 ## 7. Done means
 
